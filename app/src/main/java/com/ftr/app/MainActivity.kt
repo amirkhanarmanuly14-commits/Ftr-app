@@ -1085,7 +1085,7 @@ class Pipe(
             .withEndAction { setScroll.visibility = View.GONE }.start()
     }
 
-    private fun copy(t: String) {
+        private fun copy(t: String) {
         val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         cm.setPrimaryClip(ClipData.newPlainText("F.T.R", t))
     }
@@ -1108,4 +1108,4 @@ class Pipe(
     private fun toast(t: String) {
         Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
     }
-}
+                }
