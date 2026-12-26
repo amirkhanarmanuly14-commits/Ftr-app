@@ -497,3 +497,615 @@ class Pipe(
             }
 
             if (c.verifyEnabled
+                class MainActivity : AppCompatActivity() {
+
+    private lateinit var list: LinearLayout
+    private lateinit var scroll: ScrollView
+    private lateinit var input: EditText
+    private lateinit var sendB: Button
+    private lateinit var stopB: Button
+    private lateinit var titleV: TextView
+    private lateinit var statusV: TextView
+    private lateinit var dot: View
+    private lateinit var scrim: View
+    private lateinit var drawer: LinearLayout
+    private lateinit var hist: LinearLayout
+    private lateinit var setScroll: ScrollView
+    private lateinit var setBody: LinearLayout
+    private lateinit var st: Store
+    private var cfg = Cfg()
+    private var chat: Chat? = null
+    private var busy = false
+    private var pulse: ObjectAnimator? = null
+    @Volatile private var stop = false
+
+    override fun onCreate(s: Bundle?) {
+        super.onCreate(s)
+        window.setBackgroundDrawable(ColorDrawable(P.bg))
+        window.statusBarColor = P.bg
+        window.navigationBarColor = P.bg
+        st = Store(this)
+        cfg = load(this)
+        ui()
+        val a = st.all()
+        if (a.isEmpty()) newChat() else open(a.first())
+    }
+
+    override fun onDestroy() {
+        pulse?.cancel()
+        super.onDestroy()
+    }
+
+    private fun ui() {
+        val root = FrameLayout(this).apply { setBackgroundColor(P.bg) }
+        val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+
+        val bar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setBackgroundColor(P.card)
+            setPadding(dp(10), dp(12), dp(10), dp(12))
+        }
+        bar.addView(ic("☰") { openHist() })
+        val mid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        titleV = txt("F.T.R", 17f, P.fg, true).apply { maxLines = 1 }
+        mid.addView(titleV)
+        val sr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        dot = View(this).apply { background = box(P.mint, 8f) }
+        sr.addView(dot, LinearLayout.LayoutParams(dp(7), dp(7)).apply { rightMargin = dp(6) })
+        statusV = txt("готов", 11f, P.mint)
+        sr.addView(statusV)
+        mid.addView(sr)
+        bar.addView(mid, LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { leftMargin = dp(10) })
+        bar.addView(ic("＋") { newChat() })
+        bar.addView(ic("⚙") { openSet() })
+        col.addView(bar)
+        col.addView(View(this).apply { background = mix(P.mint, P.violet, 0f) },
+            LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(2)))
+
+        scroll = ScrollView(this).apply {
+            isScrollbarFadingEnabled = false
+            list = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(14), dp(10), dp(14), dp(10))
+            }
+            addView(list)
+        }
+        col.addView(scroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+
+        val cr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.BOTTOM
+            setBackgroundColor(P.card)
+            setPadding(dp(12), dp(10), dp(12), dp(12))
+        }
+        input = edit("Опиши задачу… например: игра угадай число на Python", "", true).apply {
+            minLines = 1
+            maxLines = 4
+        }
+        cr.addView(input, LinearLayout.LayoutParams(0,
+            LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        val rb = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sendB = btn("➤", mix(P.mint, P.blue, dp(14).toFloat()), P.bg, 18f) {
+            go(input.text.toString().trim())
+        }
+        stopB = btn("■", box(P.red, dp(14).toFloat()), P.bg, 16f) {
+            stop = true
+            toast("Останавливаю…")
+        }
+        stopB.visibility = View.GONE
+        rb.addView(sendB, LinearLayout.LayoutParams(dp(54), dp(48)))
+        rb.addView(stopB, LinearLayout.LayoutParams(dp(54), dp(48)))
+        cr.addView(rb, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.WRAP_CONTENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT).apply { leftMargin = dp(8) })
+        col.addView(cr)
+        root.addView(col, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        scrim = View(this).apply {
+            setBackgroundColor(Color.parseColor("#C0000000"))
+            visibility = View.GONE
+            setOnClickListener { closeHist() }
+        }
+        root.addView(scrim, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+
+        drawer = histPanel()
+        root.addView(drawer, FrameLayout.LayoutParams(
+            dp(300), FrameLayout.LayoutParams.MATCH_PARENT, Gravity.START))
+
+        setScroll = ScrollView(this).apply {
+            setBackgroundColor(P.bg)
+            visibility = View.GONE
+            setBody = LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(16), dp(16), dp(16), dp(40))
+            }
+            addView(setBody)
+        }
+        root.addView(setScroll, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT))
+        setContentView(root)
+    }
+
+    private fun ic(g: String, f: () -> Unit): TextView {
+        val v = TextView(this).apply {
+            text = g
+            textSize = 19f
+            setTextColor(P.fg)
+            gravity = Gravity.CENTER
+            background = rip(box(P.hi, dp(12).toFloat(), P.line), P.mint)
+            setOnClickListener { f() }
+        }
+        v.layoutParams = LinearLayout.LayoutParams(dp(41), dp(41)).apply {
+            leftMargin = dp(4)
+            rightMargin = dp(4)
+        }
+        return v
+    }
+
+    private fun gap(h: Int): View {
+        val v = View(this)
+        v.layoutParams = LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, dp(h))
+        return v
+    }
+
+    private fun open(ch: Chat) {
+        chat = ch
+        titleV.text = ch.title
+        draw()
+        state()
+    }
+
+    private fun newChat() {
+        val c = Chat(st.id(), "Новый чат", System.currentTimeMillis(), mutableListOf())
+        st.save(c)
+        open(c)
+        closeHist()
+    }
+
+    private fun draw() {
+        val c = chat ?: return
+        list.removeAllViews()
+        if (c.msgs.isEmpty()) {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = box(P.card, dp(18).toFloat(), P.line)
+                setPadding(dp(18), dp(18), dp(18), dp(18))
+            }
+            card.addView(txt("Что написать?", 20f, P.fg, true))
+            card.addView(gap(8))
+            card.addView(txt("Опиши задачу словами. Писатель напишет код через OpenRouter API, " +
+                "критик проверит его другой моделью.", 13f, P.dim))
+            card.addView(gap(14))
+            listOf(
+                "Игра угадай число от 1 до 10 на Python",
+                "Калькулятор с операциями + − × ÷ на Python",
+                "Чтение CSV и сумма по колонке price"
+            ).forEachIndexed { i, ex ->
+                val b = btn(ex, box(P.hi, dp(13).toFloat(), P.line), P.fg, 13f) {
+                    input.setText(ex)
+                    go(ex)
+                }
+                b.gravity = Gravity.START
+                card.addView(b, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+                enter(b, i * 70L)
+            }
+            card.addView(gap(4))
+            card.addView(btn("Как получить ключ OpenRouter API →",
+                mix(P.mint, P.blue, dp(13).toFloat()), P.bg, 14f) { openSet() })
+            list.addView(card)
+            enter(card)
+        } else {
+            c.msgs.forEachIndexed { i, m ->
+                val v = bubble(m)
+                list.addView(v)
+                if (i >= c.msgs.size - 3) enter(v, (i % 3) * 60L)
+            }
+        }
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+    }
+
+    private fun bubble(m: Msg): View {
+        if (m.role == "user") {
+            val o = LinearLayout(this).apply {
+                gravity = Gravity.END
+                setPadding(0, dp(6), 0, dp(6))
+            }
+            o.addView(txt(m.text, 15f, P.fg).apply {
+                background = mix(Color.parseColor("#00301F"),
+                    Color.parseColor("#001B2E"), dp(17).toFloat())
+                setPadding(dp(14), dp(11), dp(14), dp(11))
+                maxWidth = (resources.displayMetrics.widthPixels * 0.8f).toInt()
+                setTextIsSelectable(true)
+            })
+            return o
+        }
+        if (m.role == "code") {
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                background = box(P.card, dp(17).toFloat(), P.line)
+                setPadding(dp(12), dp(10), dp(12), dp(12))
+            }
+            val head = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            head.addView(txt(m.lang, 12f, P.mint, true), LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            head.addView(chip("Копировать", P.mint) {
+                copy(m.text)
+                toast("Код скопирован")
+            })
+            card.addView(head)
+            card.addView(gap(8))
+            card.addView(TextView(this).apply {
+                text = m.text
+                textSize = 12.5f
+                typeface = Typeface.MONOSPACE
+                setTextColor(P.fg)
+                background = box(P.bg, dp(13).toFloat(), P.line)
+                setPadding(dp(12), dp(12), dp(12), dp(12))
+                setTextIsSelectable(true)
+            })
+            return LinearLayout(this).apply {
+                setPadding(0, dp(6), 0, dp(6))
+                addView(card)
+            }
+        }
+        val o = LinearLayout(this).apply {
+            gravity = Gravity.START
+            setPadding(0, dp(4), 0, dp(4))
+        }
+        o.addView(txt(m.text, 12.5f, P.dim).apply {
+            background = box(P.hi, dp(15).toFloat(), P.line)
+            setPadding(dp(12), dp(9), dp(12), dp(9))
+            setTextIsSelectable(true)
+        })
+        return o
+    }
+    private fun state() {
+        statusV.text = when {
+            busy -> "работает…"
+            cfg.key.isBlank() -> "нужен ключ · ⚙"
+            else -> "готов · " + cfg.writer.substringAfterLast('/')
+        }
+        val c = when {
+            busy -> P.amber
+            cfg.key.isBlank() -> P.red
+            else -> P.mint
+        }
+        statusV.setTextColor(c)
+        dot.background = box(c, 8f)
+    }
+
+    private fun go(task: String) {
+        if (busy) { toast("Уже идёт генерация"); return }
+        if (task.isBlank()) { toast("Напиши задачу"); return }
+        if (cfg.key.isBlank()) { toast("Вставь ключ OpenRouter API"); openSet(); return }
+        val c = chat ?: return
+        c.msgs.add(Msg("user", task))
+        if (c.title == "Новый чат") {
+            c.title = task.take(30)
+            titleV.text = c.title
+        }
+        st.save(c)
+        input.setText("")
+        draw()
+        busy = true
+        stop = false
+        sendB.visibility = View.GONE
+        stopB.visibility = View.VISIBLE
+        state()
+        pulse?.cancel()
+        pulse = ObjectAnimator.ofFloat(dot, "alpha", 1f, 0.2f).apply {
+            duration = 600L
+            repeatCount = ObjectAnimator.INFINITE
+            repeatMode = ObjectAnimator.REVERSE
+            start()
+        }
+        val live = txt("Запускаю…", 12.5f, P.amber).apply {
+            background = box(P.card, dp(14).toFloat(), P.amber)
+            setPadding(dp(13), dp(10), dp(13), dp(10))
+        }
+        val holder = LinearLayout(this).apply {
+            setPadding(0, dp(6), 0, dp(6))
+            addView(live)
+        }
+        list.addView(holder)
+        enter(holder)
+        scroll.post { scroll.fullScroll(View.FOCUS_DOWN) }
+        val cf = cfg
+        lifecycleScope.launch {
+            val res = withContext(Dispatchers.IO) {
+                Pipe(cf, { stop }) { m -> runOnUiThread { live.text = m } }.run(task)
+            }
+            pulse?.cancel()
+            dot.alpha = 1f
+            list.removeView(holder)
+            if (res.first.isNotBlank()) c.msgs.add(Msg("code", res.first, langOf(res.first)))
+            c.msgs.add(Msg("note", res.second))
+            st.save(c)
+            busy = false
+            stopB.visibility = View.GONE
+            sendB.visibility = View.VISIBLE
+            state()
+            draw()
+        }
+    }
+
+    private fun histPanel(): LinearLayout {
+        val p = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(P.card)
+            visibility = View.GONE
+            setPadding(dp(14), dp(16), dp(14), dp(14))
+        }
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(txt("История", 19f, P.fg, true),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(ic("✕") { closeHist() })
+        p.addView(head)
+        p.addView(gap(10))
+        p.addView(btn("＋  Новый чат", mix(P.mint, P.blue, dp(13).toFloat()), P.bg, 14f) { newChat() })
+        p.addView(gap(12))
+        val sv = ScrollView(this)
+        hist = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        sv.addView(hist)
+        p.addView(sv, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        return p
+    }
+
+    private fun fillHist() {
+        hist.removeAllViews()
+        val all = st.all()
+        if (all.isEmpty()) {
+            hist.addView(txt("Пока пусто", 13f, P.dim))
+            return
+        }
+        all.forEachIndexed { i, c ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                background = box(if (c.id == chat?.id) P.hi else P.bg, dp(14).toFloat(),
+                    if (c.id == chat?.id) P.mint else P.line)
+                setPadding(dp(12), dp(10), dp(8), dp(10))
+            }
+            val col = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+            col.addView(txt(c.title, 14f, P.fg, true).apply { maxLines = 1 })
+            col.addView(txt("сообщений: " + c.msgs.size, 11f, P.dim))
+            row.addView(col, LinearLayout.LayoutParams(0,
+                LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            row.setOnClickListener { open(c); closeHist() }
+            row.addView(chip("✕", P.red) {
+                AlertDialog.Builder(this).setTitle("Удалить чат?")
+                    .setMessage(c.title)
+                    .setPositiveButton("Удалить") { _, _ ->
+                        st.del(c.id)
+                        if (chat?.id == c.id) {
+                            val r = st.all()
+                            if (r.isEmpty()) newChat() else open(r.first())
+                        }
+                        fillHist()
+                    }
+                    .setNegativeButton("Отмена", null).show()
+            })
+            hist.addView(row, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = dp(8) })
+            if (i < 6) enter(row, i * 40L)
+        }
+    }
+
+    private fun openHist() {
+        fillHist()
+        scrim.visibility = View.VISIBLE
+        scrim.alpha = 0f
+        scrim.animate().alpha(1f).setDuration(200L).start()
+        drawer.visibility = View.VISIBLE
+        drawer.post {
+            drawer.translationX = -drawer.width.toFloat()
+            drawer.animate().translationX(0f).setDuration(260L).start()
+        }
+    }
+
+    private fun closeHist() {
+        if (drawer.visibility != View.VISIBLE) return
+        scrim.animate().alpha(0f).setDuration(180L)
+            .withEndAction { scrim.visibility = View.GONE }.start()
+        drawer.animate().translationX(-drawer.width.toFloat()).setDuration(200L)
+            .withEndAction { drawer.visibility = View.GONE }.start()
+    }
+
+    private fun presets(pick: (String) -> Unit): View {
+        val row = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL }
+        MODELS.forEach { m ->
+            row.addView(chip(m.substringAfterLast('/').take(24), P.violet) { pick(m) },
+                LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = dp(6) })
+        }
+        return HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            addView(row)
+        }
+    }
+
+    private fun openSet() {
+        setBody.removeAllViews()
+        cfg = load(this)
+
+        val head = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        head.addView(txt("Настройки", 22f, P.fg, true),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        head.addView(ic("✕") { closeSet() })
+        setBody.addView(head)
+        setBody.addView(gap(14))
+
+        val g = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = box(P.card, dp(18).toFloat(), P.mint)
+            setPadding(dp(16), dp(16), dp(16), dp(16))
+        }
+        g.addView(txt("Как подключить OpenRouter API", 17f, P.mint, true))
+        g.addView(gap(10))
+        g.addView(txt("1. Получи ключ", 14f, P.fg, true))
+        g.addView(gap(4))
+        g.addView(txt("Открой openrouter.ai/keys → войди через Google или GitHub → " +
+            "Create Key → имя любое → Create → скопируй ключ sk-or-v1-… → вставь в поле ниже. " +
+            "Один ключ работает и для писателя, и для критика. Карта не нужна.", 12.5f, P.dim))
+        g.addView(gap(8))
+        g.addView(btn("openrouter.ai/keys →", box(P.hi, dp(12).toFloat(), P.blue), P.blue, 13.5f) {
+            openUrl("https://openrouter.ai/keys")
+        })
+        g.addView(gap(14))
+        g.addView(txt("2. Выбери модели", 14f, P.fg, true))
+        g.addView(gap(4))
+        g.addView(txt("openrouter/free выбирает бесплатную модель сам и работает сразу. " +
+            "Для настоящей перекрёстной проверки поставь писателю и критику РАЗНЫЕ модели. " +
+            "Бесплатные помечены :free и стоят 0, около 50 запросов в сутки. " +
+            "Ошибка 429 — лимит на сегодня, а не долг.", 12.5f, P.dim))
+        g.addView(gap(8))
+        g.addView(btn("Список бесплатных моделей →",
+            box(P.hi, dp(12).toFloat(), P.blue), P.blue, 13.5f) {
+            openUrl("https://openrouter.ai/models?max_price=0")
+        })
+        g.addView(gap(14))
+        g.addView(txt("3. Где запускать готовый код", 14f, P.fg, true))
+        g.addView(gap(4))
+        g.addView(txt("Python-код запускается в Pydroid 3: вставь код, нажми ▶. " +
+            "Одобрение моделей — не доказательство, обязательно проверь запуском.", 12.5f, P.dim))
+        g.addView(gap(8))
+        g.addView(btn("Установить Pydroid 3 →",
+            box(P.hi, dp(12).toFloat(), P.blue), P.blue, 13.5f) {
+            openUrl("https://play.google.com/store/apps/details?id=ru.iiec.pydroid3")
+        })
+        setBody.addView(g)
+        setBody.addView(gap(18))
+
+        setBody.addView(txt("Ключ OpenRouter API", 16f, P.mint, true))
+        setBody.addView(gap(8))
+        val kf = edit("sk-or-v1-…", cfg.key)
+        val kr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        kr.addView(chip("Вставить из буфера", P.blue) {
+            val t = clip()
+            if (t.isBlank()) toast("Буфер пуст") else { kf.setText(t.trim()); toast("Вставлено") }
+        })
+        kr.addView(chip("Очистить", P.red) { kf.setText("") })
+        setBody.addView(kr)
+        setBody.addView(gap(8))
+        setBody.addView(kf)
+        setBody.addView(gap(16))
+
+        setBody.addView(txt("Модель писателя", 16f, P.mint, true))
+        setBody.addView(gap(8))
+        val wm = edit("Модель", cfg.writer)
+        setBody.addView(wm)
+        setBody.addView(gap(8))
+        setBody.addView(presets { wm.setText(it) })
+        setBody.addView(gap(16))
+
+        val rev = Switch(this).apply {
+            text = "Проверять код второй моделью"
+            setTextColor(P.fg)
+            textSize = 14f
+            isChecked = cfg.review
+        }
+        setBody.addView(rev)
+        setBody.addView(gap(10))
+        setBody.addView(txt("Модель критика", 16f, P.mint, true))
+        setBody.addView(gap(8))
+        val cm = edit("Модель", cfg.critic)
+        setBody.addView(cm)
+        setBody.addView(gap(8))
+        setBody.addView(presets { cm.setText(it) })
+        setBody.addView(gap(16))
+
+        val tv = txt(cfg.tries.toString(), 16f, P.mint, true).apply { gravity = Gravity.CENTER }
+        val tr = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            background = box(P.card, dp(14).toFloat(), P.line)
+            setPadding(dp(12), dp(8), dp(8), dp(8))
+        }
+        tr.addView(txt("Попыток исправления", 14f, P.fg),
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+        tr.addView(btn("−", box(P.hi, dp(10).toFloat(), P.line), P.fg, 16f) {
+            if (cfg.tries > 1) cfg.tries--
+            tv.text = cfg.tries.toString()
+        }, LinearLayout.LayoutParams(dp(44), dp(39)))
+        tr.addView(tv, LinearLayout.LayoutParams(dp(50), LinearLayout.LayoutParams.WRAP_CONTENT))
+        tr.addView(btn("+", box(P.hi, dp(10).toFloat(), P.line), P.fg, 16f) {
+            if (cfg.tries < 3) cfg.tries++
+            tv.text = cfg.tries.toString()
+        }, LinearLayout.LayoutParams(dp(44), dp(39)))
+        setBody.addView(tr)
+        setBody.addView(gap(20))
+
+        setBody.addView(btn("Сохранить", mix(P.mint, P.blue, dp(14).toFloat()), P.bg, 16f) {
+            cfg.key = kf.text.toString().trim()
+            cfg.writer = wm.text.toString().trim().ifBlank { "openrouter/free" }
+            cfg.critic = cm.text.toString().trim().ifBlank { "openrouter/free" }
+            cfg.review = rev.isChecked
+            save(this, cfg)
+            state()
+            toast("Сохранено")
+            closeSet()
+        })
+        setBody.addView(gap(20))
+        setBody.addView(txt("Ключ хранится только на этом телефоне. " +
+            "Не публикуй его в чатах и не коммить в репозиторий.", 12f, P.amber))
+
+        setScroll.visibility = View.VISIBLE
+        setScroll.alpha = 0f
+        setScroll.translationY = 24f
+        setScroll.animate().alpha(1f).translationY(0f).setDuration(220L).start()
+        setScroll.post { setScroll.scrollTo(0, 0) }
+    }
+
+    private fun closeSet() {
+        setScroll.animate().alpha(0f).translationY(24f).setDuration(170L)
+            .withEndAction { setScroll.visibility = View.GONE }.start()
+    }
+
+    private fun copy(t: String) {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        cm.setPrimaryClip(ClipData.newPlainText("F.T.R", t))
+    }
+
+    private fun clip(): String {
+        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        val c = cm.primaryClip ?: return ""
+        return if (c.itemCount > 0) c.getItemAt(0).coerceToText(this).toString() else ""
+    }
+
+    private fun openUrl(u: String) {
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(u)))
+        } catch (e: Exception) {
+            copy(u)
+            toast("Ссылка скопирована")
+        }
+    }
+
+    private fun toast(t: String) {
+        Toast.makeText(this, t, Toast.LENGTH_SHORT).show()
+    }
+}
