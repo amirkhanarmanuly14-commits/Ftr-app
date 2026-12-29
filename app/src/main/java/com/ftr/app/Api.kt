@@ -23,6 +23,7 @@ data class Cfg(
     var key: String = "",
     var writer: String = "openrouter/free",
     var critic: String = "openrouter/free",
+    var verifier: String = "openrouter/free",
     var review: Boolean = true,
     var tries: Int = 3
 )
@@ -35,6 +36,7 @@ fun load(c: Context): Cfg {
         k,
         p.getString("writer", "openrouter/free") ?: "openrouter/free",
         p.getString("critic", "openrouter/free") ?: "openrouter/free",
+        p.getString("verifier", "openrouter/free") ?: "openrouter/free",
         p.getBoolean("review", true),
         p.getInt("tries", 3)
     )
@@ -45,6 +47,7 @@ fun save(c: Context, f: Cfg) {
         .putString("orKey", f.key)
         .putString("writer", f.writer)
         .putString("critic", f.critic)
+        .putString("verifier", f.verifier)
         .putBoolean("review", f.review)
         .putInt("tries", f.tries)
         .apply()
