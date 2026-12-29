@@ -42,18 +42,17 @@ fun MainActivity.openSet() {
     g.addView(gap(4))
     g.addView(txt("Открой openrouter.ai/keys → войди через Google или GitHub → Create Key → " +
         "имя любое → Create → скопируй ключ sk-or-v1-… → вставь в поле ниже. " +
-        "Один ключ работает и для писателя, и для критика. Карта не нужна.", 12.5f, P.dim))
+        "ОДИН ключ работает для всех трёх моделей. Карта не нужна.", 12.5f, P.dim))
     g.addView(gap(8))
     g.addView(btn("openrouter.ai/keys →", box(P.hi, dp(12).toFloat(), P.blue), P.blue, 13.5f) {
         openUrl("https://openrouter.ai/keys")
     })
     g.addView(gap(14))
-    g.addView(txt("2. Выбери модели", 14f, P.fg, true))
+    g.addView(txt("2. Три модели", 14f, P.fg, true))
     g.addView(gap(4))
-    g.addView(txt("openrouter/free выбирает бесплатную модель сам и работает сразу. " +
-        "Для настоящей перекрёстной проверки поставь писателю и критику РАЗНЫЕ модели. " +
-        "Бесплатные помечены :free и стоят 0, около 50 запросов в сутки. " +
-        "Ошибка 429 — лимит на сегодня, а не долг.", 12.5f, P.dim))
+    g.addView(txt("Писатель пишет код, критик проверяет, третья модель смотрит финально. " +
+        "Ставь им РАЗНЫЕ модели — тогда проверка настоящая. Бесплатные помечены :free, " +
+        "стоят 0, около 50 запросов в сутки. Ошибка 429 — лимит на сегодня.", 12.5f, P.dim))
     g.addView(gap(8))
     g.addView(btn("Список бесплатных моделей →",
         box(P.hi, dp(12).toFloat(), P.blue), P.blue, 13.5f) {
@@ -86,7 +85,7 @@ fun MainActivity.openSet() {
     setBody.addView(kr)
     setBody.addView(gap(16))
 
-    setBody.addView(txt("Модель писателя", 16f, P.mint, true))
+    setBody.addView(txt("Модель 1 · писатель", 16f, P.mint, true))
     setBody.addView(gap(8))
     val wm = edit("Модель", cfg.writer)
     setBody.addView(wm)
@@ -102,12 +101,20 @@ fun MainActivity.openSet() {
     }
     setBody.addView(rev)
     setBody.addView(gap(10))
-    setBody.addView(txt("Модель критика", 16f, P.mint, true))
+    setBody.addView(txt("Модель 2 · критик", 16f, P.mint, true))
     setBody.addView(gap(8))
     val cm = edit("Модель", cfg.critic)
     setBody.addView(cm)
     setBody.addView(gap(8))
     modelList(cm)
+    setBody.addView(gap(16))
+
+    setBody.addView(txt("Модель 3 · финальный проверяющий", 16f, P.mint, true))
+    setBody.addView(gap(8))
+    val vm = edit("Модель", cfg.verifier)
+    setBody.addView(vm)
+    setBody.addView(gap(8))
+    modelList(vm)
     setBody.addView(gap(16))
 
     val tv = txt(cfg.tries.toString(), 16f, P.mint, true).apply { gravity = Gravity.CENTER }
@@ -135,6 +142,7 @@ fun MainActivity.openSet() {
         cfg.key = kf.text.toString().trim()
         cfg.writer = wm.text.toString().trim().ifBlank { "openrouter/free" }
         cfg.critic = cm.text.toString().trim().ifBlank { "openrouter/free" }
+        cfg.verifier = vm.text.toString().trim().ifBlank { "openrouter/free" }
         cfg.review = rev.isChecked
         save(this, cfg)
         state()
