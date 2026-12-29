@@ -42,16 +42,30 @@ class Pipe(val c: Cfg, val stop: () -> Boolean, val log: (String) -> Unit) {
                 else "$task\n\nPREVIOUS (REJECTED):\n$prev\n\nFIX THESE DEFECTS:\n$notes"
                 code = fences(Net.ask(c.writer, c.key, sys, u))
                 if (code.isBlank()) throw Exception("Модель вернула пустой ответ")
-                if (!c.review) return code to "Готово без ревью"
+                if (!c.review) { status = "Готово без ревью"; break }
                 if (stop()) return code to "Остановлено"
                 log("Попытка $i/${c.tries} · критик проверяет…")
                 val rs = "Reply line 1 exactly VERDICT: APPROVED or VERDICT: REJECTED, then concrete defects if rejected."
                 val v = Net.ask(c.critic, c.key, rs, "TASK:\n$task\n\nCODE:\n$code")
-                if (v.uppercase().contains("VERDICT: APPROVED"))
-                    return code to "Одобрено критиком с попытки $i"
+                if (v.uppercase().contains("VERDICT: APPROVED")) {
+                    status = "Одобрено критиком с попытки $i"
+                    break
+                }
                 notes = v
                 prev = code
                 log("Критик отклонил (попытка $i)")
+            }
+            if (code.isNotBlank() && !stop()) {
+                log("Третья модель проверяет…")
+                try {
+                    val vs = "You are a final safety reviewer. Reply line 1 exactly VERDICT: OK or VERDICT: FIX, then brief reasons."
+                    val vv = Net.ask(c.verifier, c.key, vs, "TASK:\n$task\n\nCODE:\n$code")
+                    status = if (vv.uppercase().contains("VERDICT: OK"))
+                        status + "\nТретья модель: замечаний нет"
+                    else status + "\nТретья модель: есть замечания\n" + vv.take(600)
+                } catch (e: Exception) {
+                    status = status + "\nТретья модель: недоступна"
+                }
             }
         } catch (e: Exception) {
             status = e.message ?: "Ошибка запроса"
